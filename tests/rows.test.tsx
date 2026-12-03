@@ -486,14 +486,13 @@ test('the band offers Compact, nudges at 70% context, and compacts on a press', 
   expect(((await idle.find({ key: 'compact' })) as { props: { hotkey?: string } } | undefined)?.props.hotkey).toBe('c')
 })
 
-test('the band sits last, nearest the prompt, below another mod’s row, and keeps that slot as the row comes and goes', async ($, on) => {
+test('beside another mod’s row the band is its own part, alone and unchanged as that row comes and goes', async ($, on) => {
   let isShown = true
-  // Registered first, so it is what the skin's hook reaches when it hands the band on.
+  // The engine draws each plugin's AbovePrompt tree as a part of its own, in its own order, so the
+  // other mod's row never reaches the skin through `next`: the skin's part must be the band alone.
   on('ui.render', { component: 'AbovePrompt' }, () => (isShown ? { type: 'Text', props: {}, children: ['PROGRESS'] } : { type: 'engine', ref: 0 }))
   // The other mod's row comes and goes while the band stays mounted, as it does live. A test's
-  // hooks may not write state, so a pref the band does not show draws the band again, the
-  // whole chain with it. This holds the band's order, not the area's height: that grows and
-  // shrinks with the row.
+  // hooks may not write state, so a pref the band does not show draws the band again.
   const toggle = async (shown: boolean) => {
     isShown = shown
     await runSkin($, `clip ${shown ? 'off' : 'on'}`)
@@ -505,31 +504,34 @@ test('the band sits last, nearest the prompt, below another mod’s row, and kee
 
   await $.session.start({ surface: 'desktop', isInteractive: true, cwd: '/work' })
 
+  type Node = { props: { rowGap?: number }; children: readonly unknown[]; part?: { plugin: string } }
   for (const surface of SURFACES) {
     isShown = true
     const band = await $.ui.mount(BAND(surface, false))
-    const column = async () => (await band.drawn()) as { props: { rowGap?: number }; children: readonly unknown[] }
-    const shown = await column()
-    const first = JSON.stringify(shown.children[0])
-    const last = JSON.stringify(shown.children.at(-1))
+    // Two parts come stacked in a column of the engine's; one comes as it is.
+    const parts = async () => {
+      const root = (await band.drawn()) as Node
+      return root.part ? [root] : (root.children as readonly Node[])
+    }
+    const skinOf = async () => (await parts()).find(part => part.part?.plugin === 'skins')
+    const shown = await parts()
+    const skin = await skinOf()
 
-    expect(shown.children.length).toBe(2)
-    expect(first).toContain('PROGRESS')
-    expect(last).not.toContain('PROGRESS')
-    expect(last).toContain(surface === 'desktop' ? 'Svg' : '% context')
-    expect(shown.props.rowGap ?? 0).toBe(surface === 'desktop' ? 1 : 0)
+    expect(shown.length).toBe(2)
+    expect(JSON.stringify(shown.find(part => part.part?.plugin !== 'skins'))).toContain('PROGRESS')
+    // The skin's part: the band alone, with no gap kept for a row it does not draw.
+    expect(skin?.children.length).toBe(1)
+    expect(JSON.stringify(skin)).not.toContain('PROGRESS')
+    expect(JSON.stringify(skin)).toContain(surface === 'desktop' ? 'Svg' : '% context')
+    expect(skin?.props.rowGap ?? 0).toBe(0)
 
     await toggle(false)
-    const alone = await column()
-
-    expect(alone.children.length).toBe(1)
-    expect(JSON.stringify(alone.children[0])).toBe(last)
+    expect((await parts()).length).toBe(1)
+    expect(JSON.stringify(await skinOf())).toBe(JSON.stringify(skin))
 
     await toggle(true)
-    const again = await column()
-
-    expect(again.children.length).toBe(2)
-    expect(JSON.stringify(again.children.at(-1))).toBe(last)
+    expect((await parts()).length).toBe(2)
+    expect(JSON.stringify(await skinOf())).toBe(JSON.stringify(skin))
     await band.unmount()
   }
 })
