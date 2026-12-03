@@ -18,7 +18,7 @@ import { ICONS } from './skin'
 import type { Skin } from './skin'
 import { hunksOf } from './svg-diff'
 import { shellOutputOf } from './svg-terminal'
-import { limitLabel, metersOf, partsOf, rampFrom, SETTLE_MS } from './svg-usage'
+import { compactionOf, limitLabel, metersOf, partsOf, rampFrom, SETTLE_MS } from './svg-usage'
 import { shortenPath } from './format'
 import { drawOnce, holdStill } from './svg-kit'
 import { kindOf, summarize } from './tools'
@@ -296,8 +296,7 @@ async function refreshUsage($: EngineInterface): Promise<void> {
   const usage = await (isBand ? $.session.usage({ breakdown: 'summary' }).catch(() => $.session.usage()) : $.session.usage())
   const categories = usage.context.breakdown?.categories
   const snap: UsageSnap = {
-    context: usage.context.percent ?? null,
-    window: usage.context.window,
+    ...compactionOf(usage.context),
     limits: await knownLimits($, usage.rateLimits.map(limit => ({ label: limitLabel(limit.kind), percent: limit.percentUsed, resetsAt: limit.resetsAt }))),
     ...(usage.context.tokens === undefined ? {} : { tokens: usage.context.tokens }),
     ...(Array.isArray(categories)

@@ -10,7 +10,7 @@ import { spinnerIcon, toolIcon } from '../hooks/icons'
 import { diffLines, diffSvg, hunksOf, patchText, TINT_OPACITY } from '../hooks/svg-diff'
 import { fitColumns } from '../hooks/table-card'
 import { outputLines, shellOutputOf, terminalSvg } from '../hooks/svg-terminal'
-import { limitLabel, meterColor, metersOf, PART_SLOTS, partsOf, RING_W, TRACK_OPACITY, usageSvg } from '../hooks/svg-usage'
+import { compactionOf, limitLabel, meterColor, metersOf, PART_SLOTS, partsOf, RING_W, TRACK_OPACITY, usageSvg } from '../hooks/svg-usage'
 import { contrast, deepen, forTheme, isLightTheme, LIGHT_BG, resolveLight, selectionOf, toLight } from '../hooks/light'
 import { SKINS } from '../hooks/themes'
 import { parseFolders, prefsFor, withFolder, withoutFolder } from '../hooks/folders'
@@ -614,3 +614,13 @@ test('a made skin keeps its base skin\'s light palette, and derives the slots it
   expect(contrast(light?.read ?? '#ffffff', LIGHT_BG)).toBeGreaterThanOrEqual(4.5)
 })
 
+
+test('compactionOf: the context ring reads 100% where auto-compact fires', () => {
+  const breakdown = { autoCompactThreshold: 400_000, isAutoCompactEnabled: true }
+  expect(compactionOf({ tokens: 400_000, window: 1_000_000, percent: 40, breakdown })).toEqual({ context: 100, window: 400_000 })
+  expect(compactionOf({ tokens: 100_000, window: 1_000_000, percent: 10, breakdown })).toEqual({ context: 25, window: 400_000 })
+  // No breakdown, auto-compact off, or no response yet: the status line's figures.
+  expect(compactionOf({ tokens: 100_000, window: 1_000_000, percent: 10 })).toEqual({ context: 10, window: 1_000_000 })
+  expect(compactionOf({ tokens: 100_000, window: 1_000_000, percent: 10, breakdown: { ...breakdown, isAutoCompactEnabled: false } })).toEqual({ context: 10, window: 1_000_000 })
+  expect(compactionOf({ window: 1_000_000, breakdown })).toEqual({ context: null, window: 1_000_000 })
+})
