@@ -617,10 +617,16 @@ test('a made skin keeps its base skin\'s light palette, and derives the slots it
 
 test('compactionOf: the context ring reads 100% where auto-compact fires', () => {
   const breakdown = { autoCompactThreshold: 400_000, isAutoCompactEnabled: true }
-  expect(compactionOf({ tokens: 400_000, window: 1_000_000, percent: 40, breakdown })).toEqual({ context: 100, window: 400_000 })
-  expect(compactionOf({ tokens: 100_000, window: 1_000_000, percent: 10, breakdown })).toEqual({ context: 25, window: 400_000 })
-  // No breakdown, auto-compact off, or no response yet: the status line's figures.
+  expect(compactionOf({ tokens: 400_000, window: 1_000_000, percent: 40, breakdown })).toEqual({ context: 100, window: 400_000, compactAt: 400_000 })
+  expect(compactionOf({ tokens: 100_000, window: 1_000_000, percent: 10, breakdown })).toEqual({ context: 25, window: 400_000, compactAt: 400_000 })
+  // Past the threshold the reading goes over 100; metersOf clamps the ring.
+  expect(compactionOf({ tokens: 450_000, window: 1_000_000, percent: 45, breakdown }).context).toBe(112.5)
+  // No breakdown and no threshold before, auto-compact off, a threshold of 0: the status line's figures.
   expect(compactionOf({ tokens: 100_000, window: 1_000_000, percent: 10 })).toEqual({ context: 10, window: 1_000_000 })
-  expect(compactionOf({ tokens: 100_000, window: 1_000_000, percent: 10, breakdown: { ...breakdown, isAutoCompactEnabled: false } })).toEqual({ context: 10, window: 1_000_000 })
-  expect(compactionOf({ window: 1_000_000, breakdown })).toEqual({ context: null, window: 1_000_000 })
+  expect(compactionOf({ tokens: 100_000, window: 1_000_000, percent: 10, breakdown: { ...breakdown, isAutoCompactEnabled: false } }, 400_000)).toEqual({ context: 10, window: 1_000_000 })
+  expect(compactionOf({ tokens: 100_000, window: 1_000_000, percent: 10, breakdown: { ...breakdown, autoCompactThreshold: 0 } })).toEqual({ context: 10, window: 1_000_000 })
+  // A reading without the breakdown keeps the last threshold, so the ring does not jump scale.
+  expect(compactionOf({ tokens: 380_000, window: 1_000_000, percent: 38 }, 400_000)).toEqual({ context: 95, window: 400_000, compactAt: 400_000 })
+  // No response yet: no ring, the threshold kept for the next reading.
+  expect(compactionOf({ window: 1_000_000, breakdown })).toEqual({ context: null, window: 1_000_000, compactAt: 400_000 })
 })

@@ -296,7 +296,7 @@ async function refreshUsage($: EngineInterface): Promise<void> {
   const usage = await (isBand ? $.session.usage({ breakdown: 'summary' }).catch(() => $.session.usage()) : $.session.usage())
   const categories = usage.context.breakdown?.categories
   const snap: UsageSnap = {
-    ...compactionOf(usage.context),
+    ...compactionOf(usage.context, (await read($, usageAtom))?.compactAt),
     limits: await knownLimits($, usage.rateLimits.map(limit => ({ label: limitLabel(limit.kind), percent: limit.percentUsed, resetsAt: limit.resetsAt }))),
     ...(usage.context.tokens === undefined ? {} : { tokens: usage.context.tokens }),
     ...(Array.isArray(categories)
@@ -313,6 +313,8 @@ async function commit($: EngineInterface, state: DesignState): Promise<void> {
   await publishTheme($)
   await $.store.set('custom', state.custom)
   await savePrefs($, state.prefs)
+  // A band turned on draws the breakdown and the compaction point now, not after the next turn.
+  if (state.prefs.band) await refreshUsage($).catch(() => undefined)
 }
 
 async function designState($: EngineInterface): Promise<DesignState> {

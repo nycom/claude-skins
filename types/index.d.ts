@@ -40,12 +40,15 @@ export type CustomSkin = {
 }
 
 // How full the context window is and how much of each plan limit is spent, in percent,
-// as the band above the prompt shows them: the context's tokens of its window, when each
-// limit resets (ISO 8601), and the tokens of each part of the context that fills it.
+// as the band above the prompt shows them: the context's tokens of the point where
+// auto-compact fires (or of the model's window when it is off), when each limit resets
+// (ISO 8601), and the tokens of each part of the context that fills it.
 export type UsageSnap = {
   context: number | null
   tokens?: number
   window?: number
+  /** The auto-compact threshold of the last reading that had one, kept across readings without the breakdown. */
+  compactAt?: number
   limits: { label: string; percent: number; resetsAt?: string }[]
   parts?: { name: string; tokens: number }[]
 }
