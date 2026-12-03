@@ -536,6 +536,60 @@ test('beside another mod’s row the band is its own part, alone and unchanged a
   }
 })
 
+test('a row a mod draws beneath the skin’s own hook sits above the band, which keeps its slot as the row comes and goes', async ($, on) => {
+  let isShown = true
+  // Pinned to the skin, so it sits beneath the skin's hook and is what it reaches when it hands
+  // the band on, as a mod naming skins in its matcher does. Unpinned, it is a part of its own.
+  on('ui.render', { component: 'AbovePrompt', plugin: 'skins' }, () => (isShown ? { type: 'Text', props: {}, children: ['PROGRESS'] } : { type: 'engine', ref: 0 }))
+  // The other mod's row comes and goes while the band stays mounted, as it does live. A test's
+  // hooks may not write state, so a pref the band does not show draws the band again, the
+  // whole chain with it. This holds the band's order, not the area's height: that grows and
+  // shrinks with the row.
+  const toggle = async (shown: boolean) => {
+    isShown = shown
+    await runSkin($, `clip ${shown ? 'off' : 'on'}`)
+  }
+  stubEngine(on)
+  on('session.start', () => ({ cwd: '/work' }))
+  on('command.register', () => ({ value: { command: 'skin' } }))
+  on('tool.register', () => ({ value: { tool: 'mcp__skins__design' } }))
+
+  await $.session.start({ surface: 'desktop', isInteractive: true, cwd: '/work' })
+
+  for (const surface of SURFACES) {
+    isShown = true
+    const band = await $.ui.mount(BAND(surface, false))
+    // The skin's own part: Claude Code stacks it beside other mods' parts (the stub's stock row among them).
+    type Node = { props: { rowGap?: number }; children: readonly unknown[]; part?: { plugin: string } }
+    const column = async () => {
+      const root = (await band.drawn()) as Node
+      return (root.part ? [root] : (root.children as Node[])).find(part => part.part?.plugin === 'skins') as Node
+    }
+    const shown = await column()
+    const first = JSON.stringify(shown.children[0])
+    const last = JSON.stringify(shown.children.at(-1))
+
+    expect(shown.children.length).toBe(2)
+    expect(first).toContain('PROGRESS')
+    expect(last).not.toContain('PROGRESS')
+    expect(last).toContain(surface === 'desktop' ? 'Svg' : '% context')
+    expect(shown.props.rowGap ?? 0).toBe(surface === 'desktop' ? 1 : 0)
+
+    await toggle(false)
+    const alone = await column()
+
+    expect(alone.children.length).toBe(1)
+    expect(JSON.stringify(alone.children[0])).toBe(last)
+
+    await toggle(true)
+    const again = await column()
+
+    expect(again.children.length).toBe(2)
+    expect(JSON.stringify(again.children.at(-1))).toBe(last)
+    await band.unmount()
+  }
+})
+
 test('with nothing drawn above it, the band has no gap or empty row above its rings', async ($, on) => {
   // What the skin's hook reaches when nothing beneath it draws: the engine's own band, by reference,
   // which draws nothing without a survey.
