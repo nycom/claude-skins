@@ -1296,6 +1296,37 @@ async function bandWith($: Engine, on: On, usage: (args: { breakdown?: string })
   return { draw, asked }
 }
 
+test('the context ring and Compact count toward the auto-compact threshold, not the model window', async ($, on) => {
+  let tokens = 190_000
+  const usage = (args: { breakdown?: string }) => ({
+    startedAt: 0,
+    context: {
+      tokens,
+      window: 1_000_000,
+      percent: Math.round(tokens / 10_000),
+      ...(args.breakdown === undefined ? {} : { breakdown: { categories: [category('Messages', tokens)], autoCompactThreshold: 400_000, isAutoCompactEnabled: true } }),
+    },
+    rateLimits: [],
+  })
+  const { draw } = await bandWith($, on, usage)
+
+  for (const surface of SURFACES) {
+    const low = await draw(surface)
+    expect(low.text + low.alt).toContain('48%')
+    expect(low.text + low.alt).toContain('190k/400k')
+    expect(low.hasCompact).toBe(false)
+  }
+
+  tokens = 380_000
+  await $.session.start({ surface: 'desktop', isInteractive: true, cwd: '/work' })
+  for (const surface of SURFACES) {
+    const high = await draw(surface)
+    expect(high.text + high.alt).toContain('95%')
+    expect(high.text + high.alt).toContain('380k/400k')
+    expect(high.hasCompact).toBe(true)
+  }
+})
+
 test('each ring is an image of its own, byte-identical whatever its tokens, reset, the breakdown or the clock', async ($, on) => {
   let tokens = 148_000
   let resetsAt = new Date(2026, 9, 9, 14, 40)
