@@ -486,7 +486,7 @@ test('the band offers Compact, nudges at 70% context, and compacts on a press', 
   expect(((await idle.find({ key: 'compact' })) as { props: { hotkey?: string } } | undefined)?.props.hotkey).toBe('c')
 })
 
-test('beside another mod’s row the band is its own part, alone and unchanged as that row comes and goes', async ($, on) => {
+test('beside another mod’s row the band is its own part, last and alone and unchanged as that row comes and goes', async ($, on) => {
   let isShown = true
   // The engine draws each plugin's AbovePrompt tree as a part of its own, in its own order, so the
   // other mod's row never reaches the skin through `next`: the skin's part must be the band alone.
@@ -518,7 +518,9 @@ test('beside another mod’s row the band is its own part, alone and unchanged a
     const skin = await skinOf()
 
     expect(shown.length).toBe(2)
-    expect(JSON.stringify(shown.find(part => part.part?.plugin !== 'skins'))).toContain('PROGRESS')
+    // The skin moves its part last, so the band sits nearest the prompt.
+    expect(shown.map(part => part.part?.plugin)).toEqual(['test', 'skins'])
+    expect(JSON.stringify(shown[0])).toContain('PROGRESS')
     // The skin's part: the band alone, with no gap kept for a row it does not draw.
     expect(skin?.children.length).toBe(1)
     expect(JSON.stringify(skin)).not.toContain('PROGRESS')

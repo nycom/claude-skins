@@ -723,7 +723,7 @@ reply width: ${lastColumns} columns`
   })
 
   // The band above the prompt: context and plan limits. A survey keeps its place. Claude Code
-  // draws each mod's tree here as a part of its own, in its own order; a mod's drawing that
+  // draws each mod's tree here as a part of its own (the list hook below puts the skin's last); a mod's drawing that
   // reaches this hook through `next` (one hooked beneath the skin) stays above the band, so the
   // band sits last in its part. Only the desktop spaces them: a terminal gap is a whole row.
   // As that row comes and goes, the area above the prompt grows and shrinks by it and the gap;
@@ -795,6 +795,15 @@ reply width: ${lastColumns} columns`
         {usageBand(look, meters, !e.props.isWorking && !isCompacting, compact, starts, partsOf(usage.parts ?? []), e.props.bodyColumns)}
       </Box>
     )
+  })
+
+  // Claude Code stacks each mod's AbovePrompt part in its own order; the skin's part goes last,
+  // so the band sits nearest the prompt. The list event is not in the typed component union.
+  on('ui.render', { component: 'AbovePromptList' as 'AbovePrompt' }, ($, e, next) => {
+    const rows = ((e.props as { rows?: Array<{ plugin?: string }> }).rows ?? [])
+    const mine = rows.filter(row => row.plugin === 'skins')
+    if (mine.length === 0 || rows.at(-1) === mine.at(-1)) return next(e)
+    return next({ ...e, props: { ...e.props, rows: [...rows.filter(row => !mine.includes(row)), ...mine] } } as typeof e)
   })
 
   // Claude Code's own dialog stays whole: the skin only adds a band above it.
