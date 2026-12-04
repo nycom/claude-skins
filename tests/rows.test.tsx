@@ -488,6 +488,7 @@ test('the band offers Compact, nudges at 70% context, and compacts on a press', 
 
 test('beside another mod’s row the band is its own part, last and alone and unchanged as that row comes and goes', async ($, on) => {
   let isShown = true
+  // Targets Claude Code 2.1.330 and later; older engines nest rows instead, and fail this test and the next.
   // The engine draws each plugin's AbovePrompt tree as a part of its own, in its own order, so the
   // other mod's row never reaches the skin through `next`: the skin's part must be the band alone.
   on('ui.render', { component: 'AbovePrompt' }, () => (isShown ? { type: 'Text', props: {}, children: ['PROGRESS'] } : { type: 'engine', ref: 0 }))
@@ -590,6 +591,26 @@ test('a row a mod draws beneath the skin’s own hook sits above the band, which
     expect(JSON.stringify(again.children.at(-1))).toBe(last)
     await band.unmount()
   }
+})
+
+test('with the band off, a row drawn beneath the skin keeps the engine’s place beside another mod’s part', async ($, on) => {
+  on('ui.render', { component: 'AbovePrompt', plugin: 'skins' }, () => ({ type: 'Text', props: {}, children: ['BENEATH'] }))
+  on('ui.render', { component: 'AbovePrompt' }, () => ({ type: 'Text', props: {}, children: ['PROGRESS'] }))
+  stubEngine(on)
+  on('session.start', () => ({ cwd: '/work' }))
+  on('command.register', () => ({ value: { command: 'skin' } }))
+  on('tool.register', () => ({ value: { tool: 'mcp__skins__design' } }))
+
+  await $.session.start({ surface: 'desktop', isInteractive: true, cwd: '/work' })
+  await runSkin($, 'band off')
+
+  type Node = { children: readonly Node[]; part?: { plugin: string } }
+  const band = await $.ui.mount(BAND('desktop', false))
+  const root = (await band.drawn()) as Node
+  // The skin draws nothing, so it leaves the engine's order alone: the row beneath it stays first.
+  expect(JSON.stringify(root.children[0])).toContain('BENEATH')
+  expect(JSON.stringify(root.children[1])).toContain('PROGRESS')
+  await band.unmount()
 })
 
 test('with nothing drawn above it, the band has no gap or empty row above its rings', async ($, on) => {
