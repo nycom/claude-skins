@@ -72,6 +72,29 @@ export function limitLabel(kind: string): string {
   return name.replace(/_/g, ' ')
 }
 
+// The context ring against the point where auto-compact fires, so it reads 100% there: with
+// compaction at 400k on a 1M model the model window would show 40%. `last` is the threshold
+// the previous reading had: a reading without the breakdown (its call failed, or the band was
+// off) keeps it, so the ring does not jump scale; a breakdown with auto-compact off clears it.
+// Without a threshold the status line's own percent and window stand.
+export function compactionOf(
+  context: { tokens?: number; window: number; percent?: number; breakdown?: { autoCompactThreshold?: number; isAutoCompactEnabled: boolean } },
+  last?: number,
+): { context: number | null; window: number; compactAt?: number } {
+  const b = context.breakdown
+  const at = b === undefined ? last : b.isAutoCompactEnabled ? b.autoCompactThreshold : undefined
+
+  if (!at || !(at > 0)) {
+    return { context: context.percent ?? null, window: context.window }
+  }
+
+  if (context.tokens === undefined) {
+    return { context: context.percent ?? null, window: context.window, compactAt: at }
+  }
+
+  return { context: (context.tokens / at) * 100, window: at, compactAt: at }
+}
+
 // `now` places each reset as a time today, tomorrow or on a weekday further off.
 export function metersOf(usage: UsageSnap, now: number): Meter[] {
   const tokens = usage.tokens === undefined || usage.window === undefined ? undefined : `${compactCount(usage.tokens)}/${compactCount(usage.window)}`
