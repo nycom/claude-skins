@@ -486,10 +486,64 @@ test('the band offers Compact, nudges at 70% context, and compacts on a press', 
   expect(((await idle.find({ key: 'compact' })) as { props: { hotkey?: string } } | undefined)?.props.hotkey).toBe('c')
 })
 
-test('the band sits last, nearest the prompt, below another mod’s row, and keeps that slot as the row comes and goes', async ($, on) => {
+test('beside another mod’s row the band is its own part, last and alone and unchanged as that row comes and goes', async ($, on) => {
   let isShown = true
-  // Registered first, so it is what the skin's hook reaches when it hands the band on.
+  // Targets Claude Code 2.1.330 and later; older engines nest rows instead, and fail this test and the next.
+  // The engine draws each plugin's AbovePrompt tree as a part of its own, in its own order, so the
+  // other mod's row never reaches the skin through `next`: the skin's part must be the band alone.
   on('ui.render', { component: 'AbovePrompt' }, () => (isShown ? { type: 'Text', props: {}, children: ['PROGRESS'] } : { type: 'engine', ref: 0 }))
+  // The other mod's row comes and goes while the band stays mounted, as it does live. A test's
+  // hooks may not write state, so a pref the band does not show draws the band again.
+  const toggle = async (shown: boolean) => {
+    isShown = shown
+    await runSkin($, `clip ${shown ? 'off' : 'on'}`)
+  }
+  stubEngine(on)
+  on('session.start', () => ({ cwd: '/work' }))
+  on('command.register', () => ({ value: { command: 'skin' } }))
+  on('tool.register', () => ({ value: { tool: 'mcp__skins__design' } }))
+
+  await $.session.start({ surface: 'desktop', isInteractive: true, cwd: '/work' })
+
+  type Node = { props: { rowGap?: number }; children: readonly unknown[]; part?: { plugin: string } }
+  for (const surface of SURFACES) {
+    isShown = true
+    const band = await $.ui.mount(BAND(surface, false))
+    // Two parts come stacked in a column of the engine's; one comes as it is.
+    const parts = async () => {
+      const root = (await band.drawn()) as Node
+      return root.part ? [root] : (root.children as readonly Node[])
+    }
+    const skinOf = async () => (await parts()).find(part => part.part?.plugin === 'skins')
+    const shown = await parts()
+    const skin = await skinOf()
+
+    expect(shown.length).toBe(2)
+    // The skin moves its part last, so the band sits nearest the prompt.
+    expect(shown.map(part => part.part?.plugin)).toEqual(['test', 'skins'])
+    expect(JSON.stringify(shown[0])).toContain('PROGRESS')
+    // The skin's part: the band alone, with no gap kept for a row it does not draw.
+    expect(skin?.children.length).toBe(1)
+    expect(JSON.stringify(skin)).not.toContain('PROGRESS')
+    expect(JSON.stringify(skin)).toContain(surface === 'desktop' ? 'Svg' : '% context')
+    expect(skin?.props.rowGap ?? 0).toBe(0)
+
+    await toggle(false)
+    expect((await parts()).length).toBe(1)
+    expect(JSON.stringify(await skinOf())).toBe(JSON.stringify(skin))
+
+    await toggle(true)
+    expect((await parts()).length).toBe(2)
+    expect(JSON.stringify(await skinOf())).toBe(JSON.stringify(skin))
+    await band.unmount()
+  }
+})
+
+test('a row a mod draws beneath the skin’s own hook sits above the band, which keeps its slot as the row comes and goes', async ($, on) => {
+  let isShown = true
+  // Pinned to the skin, so it sits beneath the skin's hook and is what it reaches when it hands
+  // the band on, as a mod naming skins in its matcher does. Unpinned, it is a part of its own.
+  on('ui.render', { component: 'AbovePrompt', plugin: 'skins' }, () => (isShown ? { type: 'Text', props: {}, children: ['PROGRESS'] } : { type: 'engine', ref: 0 }))
   // The other mod's row comes and goes while the band stays mounted, as it does live. A test's
   // hooks may not write state, so a pref the band does not show draws the band again, the
   // whole chain with it. This holds the band's order, not the area's height: that grows and
@@ -508,7 +562,12 @@ test('the band sits last, nearest the prompt, below another mod’s row, and kee
   for (const surface of SURFACES) {
     isShown = true
     const band = await $.ui.mount(BAND(surface, false))
-    const column = async () => (await band.drawn()) as { props: { rowGap?: number }; children: readonly unknown[] }
+    // The skin's own part: Claude Code stacks it beside other mods' parts (the stub's stock row among them).
+    type Node = { props: { rowGap?: number }; children: readonly unknown[]; part?: { plugin: string } }
+    const column = async () => {
+      const root = (await band.drawn()) as Node
+      return (root.part ? [root] : (root.children as Node[])).find(part => part.part?.plugin === 'skins') as Node
+    }
     const shown = await column()
     const first = JSON.stringify(shown.children[0])
     const last = JSON.stringify(shown.children.at(-1))
@@ -532,6 +591,26 @@ test('the band sits last, nearest the prompt, below another mod’s row, and kee
     expect(JSON.stringify(again.children.at(-1))).toBe(last)
     await band.unmount()
   }
+})
+
+test('with the band off, a row drawn beneath the skin keeps the engine’s place beside another mod’s part', async ($, on) => {
+  on('ui.render', { component: 'AbovePrompt', plugin: 'skins' }, () => ({ type: 'Text', props: {}, children: ['BENEATH'] }))
+  on('ui.render', { component: 'AbovePrompt' }, () => ({ type: 'Text', props: {}, children: ['PROGRESS'] }))
+  stubEngine(on)
+  on('session.start', () => ({ cwd: '/work' }))
+  on('command.register', () => ({ value: { command: 'skin' } }))
+  on('tool.register', () => ({ value: { tool: 'mcp__skins__design' } }))
+
+  await $.session.start({ surface: 'desktop', isInteractive: true, cwd: '/work' })
+  await runSkin($, 'band off')
+
+  type Node = { children: readonly Node[]; part?: { plugin: string } }
+  const band = await $.ui.mount(BAND('desktop', false))
+  const root = (await band.drawn()) as Node
+  // The skin draws nothing, so it leaves the engine's order alone: the row beneath it stays first.
+  expect(JSON.stringify(root.children[0])).toContain('BENEATH')
+  expect(JSON.stringify(root.children[1])).toContain('PROGRESS')
+  await band.unmount()
 })
 
 test('with nothing drawn above it, the band has no gap or empty row above its rings', async ($, on) => {
